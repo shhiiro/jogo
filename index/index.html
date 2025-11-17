@@ -1,0 +1,1863 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MMO Protótipo - Passo 14: Obstáculos Maiores</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a;
+            color: #f0f0f0;
+            overflow: hidden;
+        }
+        #gameCanvas {
+            /* MODIFICADO: Fundo agora é um gradiente desenhado por JS */
+            background-color: #1a1a1a; /* Cor de fallback */
+            border: 2px solid #84cc16;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(132, 204, 22, 0.3);
+        }
+        kbd {
+            background-color: #374151;
+            color: #d1d5db;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            border-bottom: 2px solid #1f2937;
+        }
+        
+        /* Estilos dos Modais */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+            display: none; /* Escondido por defeito */
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            background-color: #262626;
+            border: 1px solid #404040;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .modal-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 16px;
+        }
+        .skin-item {
+            background-color: #3f3f46;
+            border: 1px solid #525252;
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            font-size: 3rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .skin-item:hover {
+            background-color: #52525b;
+            transform: scale(1.05);
+        }
+        .skin-item.owned {
+            border-color: #84cc16;
+            opacity: 0.7;
+        }
+        .skin-item.equipped {
+            border-color: #34d399;
+            box-shadow: 0 0 15px rgba(52, 211, 153, 0.5);
+            opacity: 1;
+        }
+        
+        /* Estilos do Painel Admin */
+        .admin-form-group {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .admin-form-group label {
+            text-align: right;
+            color: #a1a1aa;
+            font-weight: 500;
+        }
+        .admin-form-group span, .admin-form-group input {
+            background-color: #3f3f46;
+            border: 1px solid #525252;
+            padding: 8px 12px;
+            border-radius: 6px;
+        }
+        .admin-form-group input {
+            color: #f0f0f0;
+        }
+        .admin-form-group span {
+            color: #d4d4d8;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-start p-6 gap-6 min-h-screen">
+
+    <!-- MODAL DE LOGIN (Substitui o modal de nickname) -->
+    <div id="loginModal" class="modal flex"> <!-- Mostra este primeiro -->
+        <div class="bg-neutral-800 p-8 rounded-lg shadow-2xl w-full max-w-sm">
+            <h2 class="text-3xl font-bold text-center text-lime-400 mb-6">Login</h2>
+            <form id="loginForm">
+                <div id="loginError" class="text-red-400 text-sm mb-4 text-center"></div>
+                <label for="loginInput" class="block text-sm font-medium text-gray-300 mb-2">Login:</label>
+                <input type="text" id="loginInput" class="w-full p-3 rounded-md bg-neutral-700 text-white border border-neutral-600 focus:outline-none focus:ring-2 focus:ring-lime-500" required>
+                
+                <label for="passwordInput" class="block text-sm font-medium text-gray-300 mb-2 mt-4">Senha:</label>
+                <input type="password" id="passwordInput" class="w-full p-3 rounded-md bg-neutral-700 text-white border border-neutral-600 focus:outline-none focus:ring-2 focus:ring-lime-500" required>
+                
+                <button type="submit" id="loginButton" class="w-full bg-lime-500 text-neutral-900 font-bold py-3 px-4 rounded-md mt-6 hover:bg-lime-400 transition-all duration-200">
+                    Entrar
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <!-- MODAL DA LOJA -->
+    <div id="shopModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-3xl font-bold text-lime-400">Loja</h2>
+                <button id="shopCloseButton" class="text-2xl font-bold text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <p class="mb-4 text-gray-300">Compre novas skins com Ouro (🪙) ou Cash (💵)!</p>
+            <div id="shopGrid" class="modal-grid">
+                <!-- Itens da loja preenchidos por JS -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- MODAL DO INVENTÁRIO -->
+    <div id="inventoryModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-3xl font-bold text-cyan-400">Inventário</h2>
+                <button id="inventoryCloseButton" class="text-2xl font-bold text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <p class="mb-4 text-gray-300">Equipe uma skin que já possui.</p>
+            <div id="inventoryGrid" class="modal-grid">
+                <!-- Itens do inventário preenchidos por JS -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- MODAL ADMIN -->
+    <div id="adminModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-3xl font-bold text-red-500">Painel Admin</h2>
+                <button id="adminCloseButton" class="text-2xl font-bold text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <p class="mb-4 text-gray-300">Editar dados de jogador. Use com cuidado!</p>
+            
+            <div class="admin-form-group">
+                <label for="adminPlayerSelect">Jogador:</label>
+                <select id="adminPlayerSelect" class="bg-neutral-700 text-white p-2 rounded-md border border-neutral-600">
+                    <option value="">Selecione um jogador...</option>
+                </select>
+            </div>
+            
+            <hr class="border-gray-600 my-4">
+            
+            <div class="admin-form-group">
+                <label>Valores Atuais:</label>
+                <!-- MODIFICADO: Aumentado para 5 colunas -->
+                <div class="grid grid-cols-5 gap-2">
+                    <span id="adminCurrentLevel" class="text-cyan-400 text-center">-</span>
+                    <span id="adminCurrentSteps" class="text-lime-400 text-center">-</span>
+                    <span id="adminCurrentGold" class="text-yellow-400 text-center">-</span>
+                    <span id="adminCurrentCash" class="text-green-400 text-center">-</span>
+                    <!-- NOVO: Posição X/Y -->
+                    <span id="adminCurrentPos" class="text-purple-400 text-center">-</span>
+                </div>
+            </div>
+            
+            <div class="admin-form-group">
+                <label>Novos Valores:</label>
+                <!-- MODIFICADO: Aumentado para 5 colunas -->
+                <div class="grid grid-cols-5 gap-2">
+                    <input type="number" id="adminNewLevel" placeholder="Nível">
+                    <input type="number" id="adminNewSteps" placeholder="Passos">
+                    <input type="number" id="adminNewGold" placeholder="Ouro">
+                    <input type="number" id="adminNewCash" placeholder="Cash">
+                    <!-- NOVO: Posição X/Y -->
+                    <div class="flex">
+                        <input type="number" id="adminNewX" placeholder="X" class="w-1/2 rounded-r-none">
+                        <input type="number" id="adminNewY" placeholder="Y" class="w-1/2 rounded-l-none border-l-0">
+                    </div>
+                </div>
+            </div>
+            
+            <button id="adminSaveButton" class="w-full bg-red-600 text-white font-bold py-2 px-4 rounded-md mt-6 hover:bg-red-700 transition-all duration-200">
+                Salvar Alterações
+            </button>
+            <button id="adminClearInventoryButton" class="w-full bg-yellow-600 text-neutral-900 font-bold py-2 px-4 rounded-md mt-4 hover:bg-yellow-700 transition-all duration-200">
+                Limpar Inventário (Resetar)
+            </button>
+            <!-- NOVO: Botões de Banir/Desbanir -->
+            <button id="adminBanButton" class="w-full bg-red-800 text-white font-bold py-2 px-4 rounded-md mt-4 hover:bg-red-900 transition-all duration-200 hidden">
+                Banir Jogador
+            </button>
+            <button id="adminUnbanButton" class="w-full bg-green-700 text-white font-bold py-2 px-4 rounded-md mt-4 hover:bg-green-800 transition-all duration-200 hidden">
+                Desbanir Jogador
+            </button>
+            <!-- NOVO: Botão Dar Item Supremo -->
+            <button id="adminGiveSupremeButton" class="w-full bg-cyan-600 text-white font-bold py-2 px-4 rounded-md mt-4 hover:bg-cyan-700 transition-all duration-200">
+                Dar Item Supremo (🌌)
+            </button>
+        </div>
+    </div>
+
+    <!-- NOVO: MODAL DE GUILDA -->
+    <div id="guildModal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-3xl font-bold text-indigo-400">🛡️ Guilda</h2>
+                <button id="guildCloseButton" class="text-2xl font-bold text-gray-400 hover:text-white">&times;</button>
+            </div>
+            
+            <!-- Painel 1: Ver a Guilda (se estiver em uma) -->
+            <div id="guildInfoPanel" class="hidden">
+                <h3 id="guildName" class="text-2xl font-bold text-center text-lime-300 mb-2">-</h3>
+                <p class="text-center text-sm text-gray-400 mb-4">Dono: <span id="guildOwner" class="font-bold text-yellow-400">-</span></p>
+                
+                <h4 class="text-lg font-semibold text-gray-200 mt-6 mb-2">Membros (<span id="guildMemberCount">0</span>)</h4>
+                <div id="guildMemberList" class="h-32 overflow-y-auto bg-neutral-800 p-2 rounded-md border border-neutral-700">
+                    <!-- Lista de membros preenchida por JS -->
+                </div>
+
+                <!-- Painel de Admin da Guilda (só para o dono) -->
+                <div id="guildAdminPanel" class="hidden mt-6 pt-4 border-t border-neutral-700">
+                    <h4 class="text-lg font-semibold text-red-500 mb-4">Comandos do Dono</h4>
+                    <div class="flex items-center gap-2 mb-4">
+                        <select id="guildKickSelect" class="flex-1 bg-neutral-700 text-white p-2 rounded-md border border-neutral-600">
+                            <option value="">Selecione um membro...</option>
+                        </select>
+                        <button id="guildKickButton" class="bg-yellow-600 hover:bg-yellow-700 text-neutral-900 font-bold py-2 px-3 rounded-md">Expulsar</button>
+                    </div>
+                    <button id="guildDeleteButton" class="w-full bg-red-800 hover:bg-red-900 text-white font-bold py-2 px-4 rounded-md">
+                        Apagar Guilda
+                    </button>
+                </div>
+
+                <button id="guildLeaveButton" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-md mt-6">
+                    Sair da Guilda
+                </button>
+            </div>
+
+            <!-- Painel 2: Criar/Entrar (se não estiver em guilda) -->
+            <div id="guildCreatePanel" class="hidden">
+                <p class="text-center text-gray-300 mb-6">Você não está em nenhuma guilda.</p>
+                <!-- Criar Guilda -->
+                <form id="guildCreateForm" class="mb-6">
+                    <label for="guildCreateName" class="block text-sm font-medium text-gray-300 mb-2">Nome da Nova Guilda:</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="guildCreateName" class="w-full p-3 rounded-md bg-neutral-700 text-white border border-neutral-600" placeholder="Heróis Imortais" required>
+                        <button type="submit" class="bg-lime-500 hover:bg-lime-400 text-neutral-900 font-bold py-3 px-4 rounded-md">Criar</button>
+                    </div>
+                </form>
+                <div class="text-center my-4 text-gray-500">ou</div>
+                <!-- Entrar em Guilda -->
+                <form id="guildJoinForm">
+                    <label for="guildJoinName" class="block text-sm font-medium text-gray-300 mb-2">Nome da Guilda Existente:</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="guildJoinName" class="w-full p-3 rounded-md bg-neutral-700 text-white border border-neutral-600" placeholder="STAFF" required>
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-md">Entrar</button>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- NOVO: MODAL DE CONFIRMAÇÃO DE COMPRA -->
+    <div id="confirmationModal" class="modal">
+        <div class="modal-content w-full max-w-md">
+            <h2 class="text-2xl font-bold text-center text-lime-400 mb-6">Confirmar Ação</h2>
+            <p id="confirmItemDetails" class="text-center text-lg text-gray-200 mb-8">
+                Tem a certeza?
+            </p>
+            <div class="flex justify-center gap-6">
+                <button id="confirmNoButton" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-8 rounded-md transition-all duration-200">
+                    Não
+                </button>
+                <button id="confirmYesButton" class="bg-lime-500 hover:bg-lime-400 text-neutral-900 font-bold py-3 px-8 rounded-md transition-all duration-200">
+                    Sim
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOVO: MODAL DE DROP DE ITEM (Para a recompensa do Nv 10000) -->
+    <div id="dropModal" class="modal">
+        <div class="modal-content w-full max-w-md">
+            <h2 class="text-2xl font-bold text-center text-lime-400 mb-6">Recompensa!</h2>
+            <p id="dropItemDetails" class="text-center text-lg text-gray-200 mb-8">
+                Parabéns! Você ganhou...
+            </p>
+            <div class="flex justify-center">
+                <button id="dropCloseButton" class="bg-lime-500 hover:bg-lime-400 text-neutral-900 font-bold py-3 px-8 rounded-md transition-all duration-200">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Conteúdo Principal do Jogo -->
+    <div id="gameContent" class="hidden"> <!-- Começa escondido -->
+        <div class="flex flex-col items-center flex-shrink-0">
+            <!-- Título atualizado -->
+            <h1 class="text-3xl font-bold mb-2 text-lime-400">Protótipo MMO - Passo 14</h1>
+            
+            <div id="userInfo" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mb-2 text-center text-sm text-gray-400 bg-gray-800 px-4 py-2 rounded-lg shadow-md">
+                <span id="userInfoName">A carregar...</span>
+                <span id="userInfoLevel" class="font-mono text-cyan-400">Nível: 1</span>
+                <span id="userInfoSteps" class="font-mono text-lime-400">Passos: 0</span>
+                <span id="userInfoGold" class="font-mono text-yellow-400">🪙 Ouro: 0</span>
+                <span id="userInfoCash" class="font-mono text-green-400">💵 Cash: 0</span>
+                <button id="shopButton" class="text-xs bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded">Loja</button>
+                <button id="inventoryButton" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded">Inventário</button>
+                <button id="adminButton" class="text-xs bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded hidden">Admin</button>
+                <!-- NOVO: Botão Guilda -->
+                <button id="guildButton" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded hidden">🛡️ Guilda</button>
+                <button id="logoutButton" class="text-xs bg-gray-600 hover:bg-gray-700 text-white px-3 py-1 rounded">Sair</button>
+            </div>
+
+            <!-- MODIFICADO: Instrução do chat removida e WASD adicionado -->
+            <p class="mb-4 text-gray-300 text-sm max-w-lg text-center">
+                <kbd>Setas</kbd> / <kbd>WASD</kbd> = Mover
+            </p>
+
+            <canvas id="gameCanvas" width="800" height="600"></canvas>
+        </div>
+
+        <!-- MODIFICADO: Layout do Chat removido, Ranking agora ocupa o espaço todo -->
+        <div class="flex flex-col w-[800px] h-[300px] bg-neutral-900 p-4 rounded-lg shadow-lg gap-4 mt-6">
+            
+            <div class="flex flex-col w-full"> <!-- Alterado de w-[280px] para w-full -->
+                <h2 class="text-xl font-bold mb-3 text-lime-300">Ranking (Nível)</h2>
+                <div id="rankingList" class="overflow-y-auto h-[240px]">
+                    <!-- Lista de jogadores preenchida por JS -->
+                </div>
+            </div>
+
+            <!-- Bloco do Chat Removido -->
+            
+        </div>
+    </div>
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            signInAnonymously, 
+            signInWithCustomToken 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, setDoc, onSnapshot, collection, 
+            deleteDoc, addDoc, serverTimestamp, query, orderBy, limit, getDoc,
+            arrayUnion, arrayRemove, updateDoc // NOVO: Comandos de Array do Firestore
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- Elementos DOM (Modals) ---
+        const loginModal = document.getElementById('loginModal');
+        const loginForm = document.getElementById('loginForm');
+        const loginInput = document.getElementById('loginInput');
+        const passwordInput = document.getElementById('passwordInput');
+        const loginError = document.getElementById('loginError');
+        const gameContent = document.getElementById('gameContent');
+
+        const shopModal = document.getElementById('shopModal');
+        const shopGrid = document.getElementById('shopGrid');
+        const shopButton = document.getElementById('shopButton');
+        const shopCloseButton = document.getElementById('shopCloseButton');
+        
+        const inventoryModal = document.getElementById('inventoryModal');
+        const inventoryGrid = document.getElementById('inventoryGrid');
+        const inventoryButton = document.getElementById('inventoryButton');
+        const inventoryCloseButton = document.getElementById('inventoryCloseButton');
+        
+        const adminModal = document.getElementById('adminModal');
+        const adminButton = document.getElementById('adminButton');
+        const adminCloseButton = document.getElementById('adminCloseButton');
+        const adminPlayerSelect = document.getElementById('adminPlayerSelect');
+        const adminCurrentLevel = document.getElementById('adminCurrentLevel');
+        const adminCurrentSteps = document.getElementById('adminCurrentSteps');
+        const adminCurrentGold = document.getElementById('adminCurrentGold');
+        const adminCurrentCash = document.getElementById('adminCurrentCash');
+        const adminNewLevel = document.getElementById('adminNewLevel');
+        const adminNewSteps = document.getElementById('adminNewSteps');
+        const adminNewGold = document.getElementById('adminNewGold');
+        const adminNewCash = document.getElementById('adminNewCash');
+        const adminSaveButton = document.getElementById('adminSaveButton');
+        const logoutButton = document.getElementById('logoutButton');
+
+        // NOVO: Elementos do Modal de Confirmação
+        const confirmationModal = document.getElementById('confirmationModal');
+        const confirmItemDetails = document.getElementById('confirmItemDetails');
+        const confirmYesButton = document.getElementById('confirmYesButton');
+        const confirmNoButton = document.getElementById('confirmNoButton');
+
+        // NOVO: Elementos do Modal de Guilda
+        const guildModal = document.getElementById('guildModal');
+        const guildButton = document.getElementById('guildButton');
+        const guildCloseButton = document.getElementById('guildCloseButton');
+        const guildInfoPanel = document.getElementById('guildInfoPanel');
+        const guildName = document.getElementById('guildName');
+        const guildOwner = document.getElementById('guildOwner');
+        const guildMemberCount = document.getElementById('guildMemberCount');
+        const guildMemberList = document.getElementById('guildMemberList');
+        const guildAdminPanel = document.getElementById('guildAdminPanel');
+        const guildKickSelect = document.getElementById('guildKickSelect');
+        const guildKickButton = document.getElementById('guildKickButton');
+        const guildDeleteButton = document.getElementById('guildDeleteButton');
+        const guildLeaveButton = document.getElementById('guildLeaveButton');
+        const guildCreatePanel = document.getElementById('guildCreatePanel');
+        const guildCreateForm = document.getElementById('guildCreateForm');
+        const guildCreateName = document.getElementById('guildCreateName');
+        const guildJoinForm = document.getElementById('guildJoinForm');
+        const guildJoinName = document.getElementById('guildJoinName');
+
+        // NOVO: Elementos do Modal de Drop
+        const dropModal = document.getElementById('dropModal');
+        const dropItemDetails = document.getElementById('dropItemDetails');
+        const dropCloseButton = document.getElementById('dropCloseButton');
+
+        // NOVO
+        const adminClearInventoryButton = document.getElementById('adminClearInventoryButton');
+        // NOVO: Botões de Ban
+        const adminBanButton = document.getElementById('adminBanButton');
+        const adminUnbanButton = document.getElementById('adminUnbanButton');
+        const adminGiveSupremeButton = document.getElementById('adminGiveSupremeButton'); // NOVO
+        // NOVO: Posição X/Y
+        const adminCurrentPos = document.getElementById('adminCurrentPos');
+        const adminNewX = document.getElementById('adminNewX');
+        const adminNewY = document.getElementById('adminNewY');
+
+
+        // --- Elementos DOM (Jogo) ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        // REMOVIDO: Referências do Chat
+        const userInfoName = document.getElementById('userInfoName');
+        const userInfoLevel = document.getElementById('userInfoLevel');
+        const userInfoSteps = document.getElementById('userInfoSteps');
+        const userInfoGold = document.getElementById('userInfoGold');
+        const userInfoCash = document.getElementById('userInfoCash');
+        const rankingList = document.getElementById('rankingList');
+
+        // --- Variáveis Globais ---
+        let app, db, auth;
+        let userId = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'mmo-prototype';
+        
+        const playersCollectionPath = `/artifacts/${appId}/public/data/players`;
+        const guildsCollectionPath = `/artifacts/${appId}/public/data/guilds`; // NOVO: Coleção de Guildas
+        // REMOVIDO: Variáveis do Chat
+        let playerDocRef = null;
+        let playersCollectionRef = null;
+        let unsubscribePlayers = null;
+        // REMOVIDO: unsubscribeMessages
+
+        const ADMIN_NICKNAME = 'Admin';
+        let allPlayersCache = {};
+        let itemToBuy = null; // NOVO: Item temporário para confirmação
+        let adminAction = null; // NOVO: Ação pendente do admin
+        const SUPREME_ITEM_EMOJI = '🌌'; // NOVO: Item Supremo
+        let trails = []; // NOVO: Para o rastro de movimento
+        const MAX_TRAIL_PARTICLES = 50; // NOVO: Limite do rastro
+        
+        const SHOP_ITEMS = [
+            // Moeda Ouro (🪙)
+            { id: 'ghost', emoji: '👻', priceOuro: 50 },
+            { id: 'robot', emoji: '🤖', priceOuro: 75 },
+            { id: 'alien', emoji: '👽', priceOuro: 75 },
+            { id: 'rocket', emoji: '🚀', priceOuro: 100 },
+            { id: 'star', emoji: '⭐', priceOuro: 120 },
+            { id: 'ninja', emoji: '🥷', priceOuro: 150 },
+            { id: 'penguin', emoji: '🐧', priceOuro: 80 },
+            { id: 'unicorn', emoji: '🦄', priceOuro: 250 },
+            { id: 'zombie', emoji: '🧟', priceOuro: 130 },
+            { id: 'mage', emoji: '🧙', priceOuro: 180 },
+            { id: 'dolphin', emoji: '🐬', priceOuro: 110 },
+            { id: 'lion', emoji: '🦁', priceOuro: 160 },
+            { id: 'tiger', emoji: '🐯', priceOuro: 160 },
+            { id: 'bear', emoji: '🐻', priceOuro: 150 },
+            { id: 'fox', emoji: '🦊', priceOuro: 140 },
+            { id: 'koala', emoji: '🐨', priceOuro: 120 },
+            { id: 'panda', emoji: '🐼', priceOuro: 130 },
+            { id: 'pig', emoji: '🐷', priceOuro: 60 },
+            { id: 'frog', emoji: '🐸', priceOuro: 70 },
+            { id: 'octopus', emoji: '🐙', priceOuro: 90 },
+            { id: 'cowboy', emoji: '🤠', priceOuro: 100 },
+            { id: 'clown', emoji: '🤡', priceOuro: 100 },
+
+            // Moeda Cash (💵) - Itens Premium
+            { id: 'devil', emoji: '😈', priceCash: 10 },
+            { id: 'angel', emoji: '😇', priceCash: 10 },
+            { id: 'fire', emoji: '🔥', priceCash: 20 },
+            { id: 'dragon', emoji: '🐉', priceCash: 25 },
+            { id: 'crown', emoji: '👑', priceCash: 50 },
+            { id: 'diamond', emoji: '💎', priceCash: 100 },
+        ];
+
+        // NOVO: Lista de skins premium que podem atravessar obstáculos
+        const CASH_SKINS = SHOP_ITEMS
+            .filter(item => item.priceCash && item.priceCash > 0)
+            .map(item => item.emoji);
+
+        // NOVO: Lista de itens de Ouro, ordenados por preço (para o sistema de drop)
+        const GOLD_SHOP_ITEMS_SORTED = SHOP_ITEMS
+            .filter(item => item.priceOuro)
+            .sort((a, b) => a.priceOuro - b.priceOuro);
+
+        const LEVEL_GRADIENTS = [
+            ['#004d00', '#008000'], // Nível 1 (Verde)
+            ['#00004d', '#000080'], // Nível 2 (Azul)
+            ['#4d0000', '#800000'], // Nível 3 (Vermelho)
+            ['#4d4d00', '#808000'], // Nível 4 (Amarelo)
+            ['#4d004d', '#800080'], // Nível 5 (Roxo)
+            ['#004d4d', '#008080'], // Nível 6 (Ciano)
+            ['#4d2600', '#804000'], // Nível 7 (Laranja)
+            ['#333333', '#666666'], // Nível 8 (Cinza)
+            ['#ffffff', '#dddddd'], // Nível 9 (Branco/Prata)
+            ['#ff0000', '#000000']  // Nível 10+ (Vermelho/Preto Agressivo)
+        ];
+        let currentGradientColors = LEVEL_GRADIENTS[0];
+
+        // --- Estado do Jogo ---
+        const player = {
+            nickname: 'Anónimo',
+            x: 20, y: 20,
+            width: 40, height: 40,
+            emoji: '🧑', 
+            speed: 5,
+            steps: 0,
+            level: 1,
+            gold: 0,
+            cash: 0,
+            inventory: ['🧑'],
+            guildName: null // NOVO: Campo de Guilda
+        };
+        const otherPlayers = {};
+        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+        // REMOVIDO: isChatting
+        let obstacles = [];
+        let goal = { x: 750, y: 550, width: 70, height: 70, emoji: '🚪' };
+        let gameLoopId = null;
+
+        // --- Event Listeners de Teclado (MODIFICADO) ---
+        window.addEventListener('keydown', (e) => {
+            // MODIFICADO: Adicionado "loginModal", "confirmationModal" e "dropModal"
+            if (loginModal.style.display === 'flex' || shopModal.style.display === 'flex' || inventoryModal.style.display === 'flex' || adminModal.style.display === 'flex' || confirmationModal.style.display === 'flex' || dropModal.style.display === 'flex') return;
+            
+            // Mapeamento WASD
+            const key = e.key.toLowerCase();
+            if (key === 'w') keys.ArrowUp = true;
+            if (key === 'a') keys.ArrowLeft = true;
+            if (key === 's') keys.ArrowDown = true;
+            if (key === 'd') keys.ArrowRight = true;
+
+            if (keys.hasOwnProperty(e.key)) { // Mantém as setas
+                e.preventDefault();
+                keys[e.key] = true;
+            } else if (['w', 'a', 's', 'd'].includes(key)) {
+                e.preventDefault(); // Previne que a página se mova com WASD
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            // MODIFICADO: Adicionado "loginModal", "confirmationModal" e "dropModal"
+            if (loginModal.style.display === 'flex' || shopModal.style.display === 'flex' || inventoryModal.style.display === 'flex' || adminModal.style.display === 'flex' || confirmationModal.style.display === 'flex' || dropModal.style.display === 'flex') return;
+            
+            // Mapeamento WASD
+            const key = e.key.toLowerCase();
+            if (key === 'w') keys.ArrowUp = false;
+            if (key === 'a') keys.ArrowLeft = false;
+            if (key === 's') keys.ArrowDown = false;
+            if (key === 'd') keys.ArrowRight = false;
+
+            if (keys.hasOwnProperty(e.key)) { // Mantém as setas
+                e.preventDefault();
+                keys[e.key] = false;
+            } else if (['w', 'a', 's', 'd'].includes(key)) {
+                e.preventDefault();
+            }
+        });
+        
+        // --- Event Listeners dos Modais ---
+        shopButton.addEventListener('click', () => populateShop());
+        shopCloseButton.addEventListener('click', () => shopModal.style.display = 'none');
+        inventoryButton.addEventListener('click', () => populateInventory());
+        inventoryCloseButton.addEventListener('click', () => inventoryModal.style.display = 'none');
+        
+        adminButton.addEventListener('click', () => populateAdminPanel());
+        adminCloseButton.addEventListener('click', () => adminModal.style.display = 'none');
+        adminPlayerSelect.addEventListener('change', () => onAdminPlayerSelect());
+        adminSaveButton.addEventListener('click', () => onAdminSave());
+
+        // NOVO: Listener para limpar inventário
+        adminClearInventoryButton.addEventListener('click', () => {
+            const selectedId = adminPlayerSelect.value;
+            if (!selectedId) {
+                alert("Selecione um jogador primeiro.");
+                return;
+            }
+            const p = allPlayersCache[selectedId];
+            if (!p) {
+                alert("Erro: Não foi possível encontrar os dados do jogador.");
+                return;
+            }
+            adminAction = 'clearInventory'; // Define a ação
+            itemToBuy = null;
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja limpar o inventário do jogador <span class="font-bold text-yellow-400">${p.nickname}</span>?`;
+            confirmationModal.style.display = 'flex';
+        });
+
+        // NOVO: Listeners para Banir/Desbanir
+        adminBanButton.addEventListener('click', () => {
+            const selectedId = adminPlayerSelect.value;
+            if (!selectedId) return;
+            adminAction = 'ban';
+            itemToBuy = null;
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja BANIR o jogador <span class="font-bold text-red-500">${selectedId}</span>?`;
+            confirmationModal.style.display = 'flex';
+        });
+
+        adminUnbanButton.addEventListener('click', () => {
+            const selectedId = adminPlayerSelect.value;
+            if (!selectedId) return;
+            adminAction = 'unban';
+            itemToBuy = null;
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja DESBANIR o jogador <span class="font-bold text-green-500">${selectedId}</span>?`;
+            confirmationModal.style.display = 'flex';
+        });
+
+        // NOVO: Listener para Dar Item Supremo
+        adminGiveSupremeButton.addEventListener('click', () => {
+            const selectedId = adminPlayerSelect.value;
+            if (!selectedId) {
+                alert("Selecione um jogador primeiro.");
+                return;
+            }
+            const p = allPlayersCache[selectedId];
+            if (!p) {
+                alert("Erro: Não foi possível encontrar os dados do jogador.");
+                return;
+            }
+
+            adminAction = 'giveSupreme'; // Define a ação
+            itemToBuy = null;
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja dar o Item Supremo (🌌) ao jogador <span class="font-bold text-cyan-400">${p.nickname}</span>?`;
+            confirmationModal.style.display = 'flex';
+        });
+
+
+        // NOVO: Listeners do Modal de Guilda
+        guildButton.addEventListener('click', () => populateGuildPanel());
+        guildCloseButton.addEventListener('click', () => guildModal.style.display = 'none');
+        guildCreateForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            createGuild();
+        });
+        guildJoinForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            joinGuild();
+        });
+        guildLeaveButton.addEventListener('click', () => {
+            adminAction = 'leaveGuild';
+            itemToBuy = null;
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja sair da guilda <span class="font-bold text-indigo-400">${player.guildName}</span>?`;
+            confirmationModal.style.display = 'flex';
+        });
+        guildKickButton.addEventListener('click', () => {
+            const memberToKick = guildKickSelect.value;
+            if (!memberToKick) {
+                alert("Selecione um membro para expulsar.");
+                return;
+            }
+            adminAction = 'kickMember';
+            itemToBuy = memberToKick; // Usa 'itemToBuy' para guardar o nome do membro
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja expulsar <span class="font-bold text-yellow-400">${memberToKick}</span> da guilda?`;
+            confirmationModal.style.display = 'flex';
+        });
+        guildDeleteButton.addEventListener('click', () => {
+            adminAction = 'deleteGuild';
+            itemToBuy = null;
+            confirmItemDetails.innerHTML = `Tem a certeza que deseja APAGAR PERMANENTEMENTE a guilda <span class="font-bold text-red-500">${player.guildName}</span>? Esta ação não pode ser desfeita.`;
+            confirmationModal.style.display = 'flex';
+        });
+
+
+        // NOVO: Listeners do Modal de Confirmação
+        confirmNoButton.addEventListener('click', () => {
+            confirmationModal.style.display = 'none';
+            itemToBuy = null;
+            adminAction = null; // NOVO
+        });
+
+        confirmYesButton.addEventListener('click', async () => {
+            if (itemToBuy && adminAction === null) { // Confirmação de compra normal
+                await buyItem(itemToBuy); 
+            } else if (adminAction === 'clearInventory') { // NOVO
+                await onAdminClearInventory();
+            } else if (adminAction === 'ban') { // NOVO
+                await onAdminBan(true);
+            } else if (adminAction === 'unban') { // NOVO
+                await onAdminBan(false);
+            } else if (adminAction === 'giveSupreme') { // NOVO
+                await onAdminGiveSupreme();
+            } else if (adminAction === 'leaveGuild') { // NOVO
+                await leaveGuild();
+            } else if (adminAction === 'kickMember') { // NOVO
+                await kickMember(itemToBuy); // 'itemToBuy' tem o nome do membro
+            } else if (adminAction === 'deleteGuild') { // NOVO
+                await deleteGuild();
+            }
+            confirmationModal.style.display = 'none';
+            itemToBuy = null;
+            adminAction = null; // NOVO
+        });
+
+        // NOVO: Listener do Modal de Drop
+        dropCloseButton.addEventListener('click', () => {
+            dropModal.style.display = 'none';
+        });
+
+
+        // Event Listener do botão Sair (MODIFICADO)
+        logoutButton.addEventListener('click', async () => {
+            // REMOVIDO: A linha "await deleteDoc(playerDocRef);" foi removida
+            // para garantir que o progresso é guardado.
+            
+            if (unsubscribePlayers) unsubscribePlayers();
+            // REMOVIDO: unsubscribeMessages
+            if (gameLoopId) cancelAnimationFrame(gameLoopId);
+            
+            Object.keys(otherPlayers).forEach(key => delete otherPlayers[key]);
+            rankingList.innerHTML = '';
+            // REMOVIDO: chatMessages.innerHTML = '';
+            
+            gameContent.style.display = 'none';
+            loginModal.style.display = 'flex';
+            loginInput.value = '';
+            passwordInput.value = '';
+            
+            adminButton.classList.add('hidden');
+            guildButton.classList.add('hidden'); // NOVO: Esconde o botão de guilda
+        });
+
+        // --- Funções da Loja e Inventário ---
+        function populateShop() {
+            shopGrid.innerHTML = '';
+            SHOP_ITEMS.forEach(item => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'skin-item';
+                const isOwned = player.inventory.includes(item.emoji);
+                
+                let priceTag = '';
+                if (item.priceOuro) {
+                    priceTag = `<div class="text-sm font-bold text-yellow-400">🪙 ${item.priceOuro}</div>`;
+                } else if (item.priceCash) {
+                    priceTag = `<div class="text-sm font-bold text-green-400">💵 ${item.priceCash}</div>`;
+                }
+
+                itemEl.innerHTML = `
+                    <div style="font-size: 3rem;">${item.emoji}</div>
+                    ${priceTag}
+                `;
+                
+                if (isOwned) {
+                    itemEl.classList.add('owned');
+                    itemEl.title = "Já possui esta skin";
+                } else {
+                    itemEl.title = `Comprar item`;
+                    // MODIFICADO: Chama o modal de confirmação em vez de comprar direto
+                    itemEl.onclick = () => showConfirmationModal(item);
+                }
+                shopGrid.appendChild(itemEl);
+            });
+            shopModal.style.display = 'flex';
+        }
+
+        // MODIFICADO: Alterado para async para que o 'await' funcione
+        async function buyItem(item) {
+            if (item.priceOuro) {
+                if (player.gold < item.priceOuro) {
+                    alert("Ouro insuficiente!");
+                    return; // Sai sem fechar o modal de confirmação
+                }
+                player.gold -= item.priceOuro;
+                userInfoGold.innerText = `🪙 Ouro: ${player.gold}`;
+            } else if (item.priceCash) {
+                if (player.cash < item.priceCash) {
+                    alert("Cash insuficiente!");
+                    return; // Sai sem fechar o modal de confirmação
+                }
+                player.cash -= item.priceCash;
+                userInfoCash.innerText = `💵 Cash: ${player.cash}`;
+            }
+
+            player.inventory.push(item.emoji);
+            // MODIFICADO: Adicionado 'await' para esperar que a compra seja salva
+            await setDoc(playerDocRef, {
+                gold: player.gold,
+                cash: player.cash,
+                inventory: player.inventory
+            }, { merge: true });
+            
+            populateShop(); // Atualiza a loja (atrás do modal)
+        }
+
+        function populateInventory() {
+            inventoryGrid.innerHTML = '';
+            player.inventory.forEach(emoji => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'skin-item';
+                itemEl.innerHTML = `<div style="font-size: 3rem;">${emoji}</div>`;
+                if (emoji === player.emoji) {
+                    itemEl.classList.add('equipped');
+                    itemEl.title = "Equipado";
+                } else {
+                    itemEl.title = "Equipar esta skin";
+                    itemEl.onclick = () => equipSkin(emoji);
+                }
+                inventoryGrid.appendChild(itemEl);
+            });
+            inventoryModal.style.display = 'flex';
+        }
+
+        async function equipSkin(emoji) {
+            player.emoji = emoji;
+            await setDoc(playerDocRef, {
+                emoji: player.emoji
+            }, { merge: true });
+            populateInventory();
+            inventoryModal.style.display = 'none';
+        }
+        
+        // NOVO: Função para mostrar o modal de confirmação
+        function showConfirmationModal(item) {
+            adminAction = null; // Garante que não é uma ação de admin
+            itemToBuy = item;
+            
+            let priceTag = '';
+            if (item.priceOuro) {
+                priceTag = `<span class="font-bold text-yellow-400">🪙 ${item.priceOuro} Ouro</span>`;
+            } else if (item.priceCash) {
+                priceTag = `<span class="font-bold text-green-400">💵 ${item.priceCash} Cash</span>`;
+            }
+
+            confirmItemDetails.innerHTML = `Deseja comprar ${item.emoji} por ${priceTag}?`;
+            confirmationModal.style.display = 'flex';
+        }
+        
+        // --- NOVAS FUNÇÕES DE GUILDA ---
+
+        async function populateGuildPanel() {
+            if (!player.guildName) {
+                // Jogador não está em guilda
+                guildInfoPanel.classList.add('hidden');
+                guildCreatePanel.classList.remove('hidden');
+            } else {
+                // Jogador está numa guilda, carrega os dados
+                guildInfoPanel.classList.remove('hidden');
+                guildCreatePanel.classList.add('hidden');
+
+                const guildDocRef = doc(db, guildsCollectionPath, player.guildName);
+                const guildDocSnap = await getDoc(guildDocRef);
+
+                if (!guildDocSnap.exists()) {
+                    // Guilda foi apagada, limpa os dados do jogador
+                    alert("A sua guilda foi dissolvida!");
+                    await setDoc(playerDocRef, { guildName: null }, { merge: true });
+                    player.guildName = null;
+                    populateGuildPanel(); // Recarrega o painel
+                    return;
+                }
+
+                const guildData = guildDocSnap.data();
+                guildName.innerText = guildData.guildName;
+                guildOwner.innerText = guildData.ownerId;
+                
+                // Preenche lista de membros
+                guildMemberList.innerHTML = '';
+                guildKickSelect.innerHTML = '<option value="">Selecione um membro...</option>';
+                guildData.members.forEach(memberNick => {
+                    const memberEl = document.createElement('div');
+                    memberEl.className = "p-1 text-gray-300";
+                    memberEl.innerText = memberNick;
+                    guildMemberList.appendChild(memberEl);
+
+                    // Adiciona ao dropdown de expulsão (se não for o dono)
+                    if (memberNick !== player.nickname) {
+                        const optionEl = document.createElement('option');
+                        optionEl.value = memberNick;
+                        optionEl.innerText = memberNick;
+                        guildKickSelect.appendChild(optionEl);
+                    }
+                });
+                guildMemberCount.innerText = guildData.members.length;
+
+                // Verifica se é o dono
+                if (player.nickname === guildData.ownerId) {
+                    guildAdminPanel.classList.remove('hidden');
+                    guildLeaveButton.classList.add('hidden'); // Dono não pode sair, tem de apagar
+                } else {
+                    guildAdminPanel.classList.add('hidden');
+                    guildLeaveButton.classList.remove('hidden');
+                }
+            }
+            guildModal.style.display = 'flex';
+        }
+
+        async function createGuild() {
+            const newGuildName = guildCreateName.value.trim();
+            if (!newGuildName) {
+                alert("O nome da guilda não pode estar vazio.");
+                return;
+            }
+            if (player.guildName) {
+                alert("Você já está numa guilda!");
+                return;
+            }
+
+            const newGuildRef = doc(db, guildsCollectionPath, newGuildName);
+            const docSnap = await getDoc(newGuildRef);
+
+            if (docSnap.exists()) {
+                alert("Uma guilda com esse nome já existe!");
+            } else {
+                // Criar a guilda
+                await setDoc(newGuildRef, {
+                    guildName: newGuildName,
+                    ownerId: player.nickname,
+                    members: [player.nickname]
+                });
+                // Atualizar o jogador
+                await setDoc(playerDocRef, { guildName: newGuildName }, { merge: true });
+                player.guildName = newGuildName;
+                
+                alert(`Guilda "${newGuildName}" criada com sucesso!`);
+                populateGuildPanel(); // Recarrega o painel
+            }
+        }
+
+        async function joinGuild() {
+            const guildToJoin = guildJoinName.value.trim();
+            if (!guildToJoin) {
+                alert("O nome da guilda não pode estar vazio.");
+                return;
+            }
+            if (player.guildName) {
+                alert("Você já está numa guilda!");
+                return;
+            }
+
+            const guildDocRef = doc(db, guildsCollectionPath, guildToJoin);
+            const docSnap = await getDoc(guildDocRef);
+
+            if (!docSnap.exists()) {
+                alert("Essa guilda não existe!");
+            } else {
+                // Adicionar membro à guilda
+                await updateDoc(guildDocRef, {
+                    members: arrayUnion(player.nickname)
+                });
+                // Atualizar o jogador
+                await setDoc(playerDocRef, { guildName: guildToJoin }, { merge: true });
+                player.guildName = guildToJoin;
+
+                alert(`Você entrou na guilda "${guildToJoin}"!`);
+                populateGuildPanel(); // Recarrega o painel
+            }
+        }
+
+        async function leaveGuild() {
+            if (!player.guildName) return;
+            if (player.nickname === (await getDoc(doc(db, guildsCollectionPath, player.guildName))).data().ownerId) {
+                alert("O Dono não pode sair. Você deve apagar a guilda.");
+                return;
+            }
+
+            const guildDocRef = doc(db, guildsCollectionPath, player.guildName);
+            // Remover membro da guilda
+            await updateDoc(guildDocRef, {
+                members: arrayRemove(player.nickname)
+            });
+            // Atualizar o jogador
+            await setDoc(playerDocRef, { guildName: null }, { merge: true });
+            
+            alert(`Você saiu da guilda "${player.guildName}"!`);
+            player.guildName = null;
+            populateGuildPanel(); // Recarrega o painel
+        }
+
+        async function kickMember(memberToKick) {
+            if (!player.guildName) return;
+            const guildDocRef = doc(db, guildsCollectionPath, player.guildName);
+            const kickedPlayerDocRef = doc(db, playersCollectionPath, memberToKick);
+
+            // 1. Remover o jogador da lista de membros da guilda
+            await updateDoc(guildDocRef, {
+                members: arrayRemove(memberToKick)
+            });
+            // 2. Remover a guilda do documento do jogador expulso
+            await setDoc(kickedPlayerDocRef, { guildName: null }, { merge: true });
+
+            alert(`${memberToKick} foi expulso da guilda.`);
+            populateGuildPanel(); // Recarrega o painel
+        }
+
+        async function deleteGuild() {
+            if (!player.guildName) return;
+            const guildDocRef = doc(db, guildsCollectionPath, player.guildName);
+            const guildDocSnap = await getDoc(guildDocRef);
+            if (!guildDocSnap.exists()) return;
+
+            const guildData = guildDocSnap.data();
+            if (player.nickname !== guildData.ownerId) {
+                alert("Apenas o Dono pode apagar a guilda.");
+                return;
+            }
+
+            // NOTA: Idealmente, isto seria feito num "batch write" para atualizar
+            // todos os membros, mas isso é muito complexo.
+            // Vamos usar a "lazy deletion" (que já existe no login)
+            // e apenas apagar a guilda e o dono.
+            
+            // 1. Apagar o documento da guilda
+            await deleteDoc(guildDocRef);
+            // 2. Atualizar o dono (o próprio jogador)
+            await setDoc(playerDocRef, { guildName: null }, { merge: true });
+
+            alert(`Guilda "${player.guildName}" foi dissolvida!`);
+            player.guildName = null;
+            populateGuildPanel(); // Recarrega o painel
+        }
+
+
+        // --- Funções Admin ---
+        function populateAdminPanel() {
+            adminPlayerSelect.innerHTML = '<option value="">Selecione um jogador...</option>';
+            for (const id in allPlayersCache) {
+                const p = allPlayersCache[id];
+                const option = document.createElement('option');
+                option.value = id;
+                option.innerText = `${p.nickname} (Lvl ${p.level || 1})`;
+                adminPlayerSelect.appendChild(option);
+            }
+            adminCurrentLevel.innerText = '-';
+            adminCurrentSteps.innerText = '-';
+            adminCurrentGold.innerText = '-';
+            adminCurrentCash.innerText = '-';
+            adminCurrentPos.innerText = '-'; // NOVO
+            
+            // NOVO: Esconde botões de banir por defeito
+            adminBanButton.classList.add('hidden');
+            adminUnbanButton.classList.add('hidden');
+
+            adminNewLevel.value = '';
+            adminNewSteps.value = '';
+            adminNewGold.value = '';
+            adminNewCash.value = '';
+            adminNewX.value = ''; // NOVO
+            adminNewY.value = ''; // NOVO
+            adminModal.style.display = 'flex';
+        }
+
+        function onAdminPlayerSelect() {
+            const selectedId = adminPlayerSelect.value;
+            if (!selectedId || !allPlayersCache[selectedId]) {
+                adminCurrentLevel.innerText = '-';
+                adminCurrentSteps.innerText = '-';
+                adminCurrentGold.innerText = '-';
+                adminCurrentCash.innerText = '-';
+                adminCurrentPos.innerText = '-'; // NOVO
+                
+                adminBanButton.classList.add('hidden');
+                adminUnbanButton.classList.add('hidden');
+                return;
+            }
+            const p = allPlayersCache[selectedId];
+            adminCurrentLevel.innerText = `Lvl: ${p.level || 1}`;
+            adminCurrentSteps.innerText = `Passos: ${p.steps || 0}`;
+            adminCurrentGold.innerText = `Ouro: ${p.gold || 0}`;
+            adminCurrentCash.innerText = `Cash: ${p.cash || 0}`;
+            adminCurrentPos.innerText = `X:${p.x || 0}, Y:${p.y || 0}`; // NOVO
+
+            // NOVO: Lógica dos botões Ban/Unban
+            if (p.isBanned === true) {
+                adminBanButton.classList.add('hidden');
+                adminUnbanButton.classList.remove('hidden');
+            } else {
+                adminBanButton.classList.remove('hidden');
+                adminUnbanButton.classList.add('hidden');
+            }
+        }
+        
+        async function onAdminSave() {
+            const selectedId = adminPlayerSelect.value;
+            if (!selectedId) {
+                alert("Selecione um jogador primeiro.");
+                return;
+            }
+            const p = allPlayersCache[selectedId]; // Pega os dados atuais
+            const newLevel = adminNewLevel.value.trim();
+            const newSteps = adminNewSteps.value.trim();
+            const newGold = adminNewGold.value.trim();
+            const newCash = adminNewCash.value.trim();
+            const newX = adminNewX.value.trim(); // NOVO
+            const newY = adminNewY.value.trim(); // NOVO
+            
+            const updateData = {};
+            if (newLevel !== '' && !isNaN(newLevel)) updateData.level = parseInt(newLevel, 10);
+            if (newSteps !== '' && !isNaN(newSteps)) updateData.steps = parseInt(newSteps, 10);
+            if (newGold !== '' && !isNaN(newGold)) updateData.gold = parseInt(newGold, 10);
+            if (newCash !== '' && !isNaN(newCash)) updateData.cash = parseInt(newCash, 10);
+            if (newX !== '' && !isNaN(newX)) updateData.x = parseInt(newX, 10); // NOVO
+            if (newY !== '' && !isNaN(newY)) updateData.y = parseInt(newY, 10); // NOVO
+
+            if (Object.keys(updateData).length === 0) {
+                alert("Nenhum valor novo (e válido) para guardar.");
+                return;
+            }
+            try {
+                const targetDocRef = doc(db, playersCollectionPath, selectedId);
+                await setDoc(targetDocRef, updateData, { merge: true });
+                alert("Dados do jogador atualizados com sucesso!");
+                adminNewLevel.value = '';
+                adminNewSteps.value = '';
+                adminNewGold.value = '';
+                adminNewCash.value = '';
+                adminNewX.value = ''; // NOVO
+                adminNewY.value = ''; // NOVO
+                
+                // Atualiza os valores "atuais" no painel
+                if(updateData.level) adminCurrentLevel.innerText = `Lvl: ${updateData.level}`;
+                if(updateData.steps) adminCurrentSteps.innerText = `Passos: ${updateData.steps}`;
+                if(updateData.gold) adminCurrentGold.innerText = `Ouro: ${updateData.gold}`;
+                if(updateData.cash) adminCurrentCash.innerText = `Cash: ${updateData.cash}`;
+                // Atualiza a posição com os dados novos OU os dados antigos (p) se não houver novos
+                adminCurrentPos.innerText = `X:${updateData.x || p.x || 0}, Y:${updateData.y || p.y || 0}`; // NOVO
+                
+            } catch (error) {
+                console.error("Erro ao guardar dados admin:", error);
+                alert("Erro ao guardar dados.");
+            }
+        }
+
+        // NOVO: Função para Banir/Desbanir
+        async function onAdminBan(isBanned) {
+            const selectedId = adminPlayerSelect.value; // selectedId é o nickname
+            if (!selectedId) {
+                alert("Erro: Jogador não selecionado.");
+                return;
+            }
+
+            const updateData = { isBanned: isBanned };
+
+            try {
+                const targetDocRef = doc(db, playersCollectionPath, selectedId); 
+                await setDoc(targetDocRef, updateData, { merge: true });
+                
+                const actionText = isBanned ? "banido" : "desbanido";
+                alert(`Jogador ${selectedId} foi ${actionText}!`);
+                
+                // Atualiza a cache local e a UI dos botões
+                if (allPlayersCache[selectedId]) {
+                    allPlayersCache[selectedId].isBanned = isBanned;
+                }
+                onAdminPlayerSelect(); // Atualiza a UI
+
+            } catch (error) {
+                console.error(`Erro ao ${isBanned ? 'banir' : 'desbanir'}:`, error);
+                alert("Erro ao aplicar a ação.");
+            }
+        }
+
+        // NOVO: Função para dar o item supremo
+        async function onAdminGiveSupreme() {
+            const selectedId = adminPlayerSelect.value; // selectedId é o nickname
+            if (!selectedId || !allPlayersCache[selectedId]) {
+                alert("Erro: Jogador não encontrado.");
+                return;
+            }
+
+            const p = allPlayersCache[selectedId];
+            
+            // Adiciona o item se ele não o tiver
+            let updatedInventory = p.inventory || ['🧑']; // Pega o inventário ou um padrão
+            if (!updatedInventory.includes(SUPREME_ITEM_EMOJI)) {
+                updatedInventory.push(SUPREME_ITEM_EMOJI);
+            }
+
+            const updateData = {
+                inventory: updatedInventory
+            };
+
+            try {
+                const targetDocRef = doc(db, playersCollectionPath, selectedId); 
+                await setDoc(targetDocRef, updateData, { merge: true });
+                alert("Item Supremo (🌌) dado ao jogador!");
+                
+                // Atualiza a cache local
+                allPlayersCache[selectedId].inventory = updateData.inventory;
+
+            } catch (error) {
+                console.error("Erro ao dar item supremo:", error);
+                alert("Erro ao dar o item.");
+            }
+        }
+
+
+        // NOVO: Função para limpar o inventário de um jogador
+        async function onAdminClearInventory() {
+            const selectedId = adminPlayerSelect.value; // selectedId é o nickname
+            if (!selectedId || !allPlayersCache[selectedId]) {
+                alert("Erro: Jogador não encontrado.");
+                return;
+            }
+
+            // Define o inventário de volta ao básico
+            let baseInventory = ['🧑']; // Padrão
+            if (selectedId === ADMIN_NICKNAME) {
+                baseInventory = ['👑', '🧑']; // Admin sempre tem a coroa
+            } else if (selectedId === 'teste') {
+                baseInventory = ['🙂', '🧑'];
+            }
+
+            const updateData = {
+                inventory: baseInventory
+            };
+
+            try {
+                const targetDocRef = doc(db, playersCollectionPath, selectedId); 
+                await setDoc(targetDocRef, updateData, { merge: true });
+                alert("Inventário do jogador resetado!");
+                
+                // Atualiza a cache local
+                allPlayersCache[selectedId].inventory = updateData.inventory;
+
+            } catch (error) {
+                console.error("Erro ao limpar inventário:", error);
+                alert("Erro ao limpar o inventário.");
+            }
+        }
+
+
+        // --- Funções de Colisão ---
+        function isColliding(rect1, rect2) {
+            if (!rect1 || !rect2) return false;
+            return rect1.x < rect2.x + rect2.width &&
+                   rect1.x + rect1.width > rect2.x &&
+                   rect1.y < rect2.y + rect2.height &&
+                   rect1.y + rect1.height > rect2.y;
+        }
+
+        // --- Funções de Desenho ---
+        
+        function drawObstacles() {
+            ctx.font = '40px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            obstacles.forEach(obs => {
+                ctx.fillText(obs.emoji, obs.x + obs.width / 2, obs.y + obs.height / 2);
+            });
+        }
+
+        function drawGoal() {
+            ctx.font = '60px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(goal.emoji, goal.x + goal.width / 2, goal.y + goal.height / 2);
+        }
+
+        function drawPlayer(p) {
+            let fontSize = 36;
+            let displayName = p.nickname;
+            let nameFont = '14px Inter';
+            let nameColor = '#ffffff'; // Cor padrão (branco)
+            
+            // MODIFICADO: Define cor, nome e tamanho para o Admin
+            if (p.nickname === ADMIN_NICKNAME) {
+                fontSize = 72; // 2x maior (emoji)
+                displayName = `⚔️ ${p.nickname} ⚔️`; // Adiciona espadas
+                nameFont = 'bold 28px Inter'; // NOVO: 2x maior (nome)
+
+                // Define a fonte ANTES de medir para calcular o gradiente
+                ctx.font = nameFont; 
+                const textWidth = ctx.measureText(displayName).width;
+                // Ponto central do jogador
+                const centerX = p.x + p.width / 2;
+                
+                // NOVO: Gradiente para o NOME
+                const gradient = ctx.createLinearGradient(centerX - (textWidth / 2), 0, centerX + (textWidth / 2), 0);
+                gradient.addColorStop(0, '#ff0000'); // Vermelho
+                gradient.addColorStop(0.5, '#ffff00'); // Amarelo
+                gradient.addColorStop(1, '#ff00ff'); // Magenta
+                nameColor = gradient; // Usa o gradiente
+
+            } else {
+                nameColor = '#ffffff'; // Branco
+                nameFont = '14px Inter';
+            }
+
+            ctx.font = `${fontSize}px Arial`; // Aplica o tamanho do emoji
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(p.emoji, p.x + p.width / 2, p.y + p.height / 2);
+            
+            // Aplica a cor (seja gradiente ou sólida)
+            ctx.fillStyle = nameColor; 
+            ctx.font = nameFont; // Aplica o tamanho do nome
+            ctx.textAlign = 'center';
+            ctx.fillText(displayName, p.x + p.width / 2, p.y - 12); // Puxa o nome para cima
+            
+            // NOVO: Desenha a Tag de Guilda
+            if (p.guildName) {
+                ctx.fillStyle = '#a5b4fc'; // Indigo-300
+                ctx.font = 'italic 12px Inter';
+                // Desenha abaixo do nome, mas acima do emoji
+                ctx.fillText(`<${p.guildName}>`, p.x + p.width / 2, p.y + 4); 
+            }
+        }
+
+        function drawOtherPlayers() {
+            for (const id in otherPlayers) {
+                const p = otherPlayers[id];
+                if (p.x && p.y && p.nickname) {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(p.x, p.y, player.width, player.height);
+                    ctx.strokeStyle = '#fca5a5';
+                    ctx.strokeRect(p.x, p.y, player.width, player.height);
+                    drawPlayer({ ...p, width: player.width, height: player.height, emoji: p.emoji || '🧑' });
+                }
+            }
+        }
+        
+        // NOVO: Função para desenhar os rastros
+        function drawTrails() {
+            for (let i = trails.length - 1; i >= 0; i--) {
+                const t = trails[i];
+                
+                // Desenha a partícula
+                ctx.fillStyle = t.color;
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.life / 6, 0, Math.PI * 2); // Raio diminui com a vida (começa em 5px)
+                ctx.fill();
+                
+                // Atualiza a vida
+                t.life--;
+                
+                // Remove se a vida acabou
+                if (t.life <= 0) {
+                    trails.splice(i, 1);
+                }
+            }
+        }
+        
+        function updateRanking(playersData) {
+            if (!rankingList) return;
+            playersData.sort((a, b) => {
+                const levelDiff = (b.level || 1) - (a.level || 1);
+                if (levelDiff !== 0) return levelDiff;
+                return (b.steps || 0) - (a.steps || 0);
+            });
+            rankingList.innerHTML = '';
+            playersData.slice(0, 10).forEach((p, index) => {
+                const playerEl = document.createElement('div');
+                playerEl.classList.add('flex', 'items-center', 'p-1.5', 'rounded', 'text-sm', 'mb-1');
+                if (p.nickname === player.nickname) { 
+                    playerEl.classList.add('bg-lime-900', 'font-bold');
+                }
+                playerEl.innerHTML = `
+                    <span class="w-6 text-gray-400 font-mono">${index + 1}.</span>
+                    <span class="w-6">${p.emoji || '🧑'}</span>
+                    <span class="flex-1 truncate" title="${p.nickname}">${p.nickname}</span>
+                    <span class="w-10 text-cyan-400">Lvl ${p.level || 1}</span>
+                    <span class="w-12 font-mono text-lime-400">${p.steps || 0}</span>
+                `;
+                rankingList.appendChild(playerEl);
+            });
+        }
+        
+        // --- Funções de Atualização ---
+        
+        function updateObstacles() {
+            if (player.level < 10) return; 
+
+            obstacles.forEach(obs => {
+                obs.x += obs.dx;
+                obs.y += obs.dy;
+
+                if (obs.x <= 0 || obs.x + obs.width >= canvas.width) {
+                    obs.dx *= -1;
+                }
+                if (obs.y <= 0 || obs.y + obs.height >= canvas.height) {
+                    obs.dy *= -1;
+                }
+            });
+        }
+
+        function updatePlayerPosition() {
+            let positionChanged = false;
+            const originalX = player.x;
+            const originalY = player.y;
+
+            if (keys.ArrowUp && player.y > 0) { player.y -= player.speed; positionChanged = true; }
+            if (keys.ArrowDown && player.y < canvas.height - player.height) { player.y += player.speed; positionChanged = true; }
+            if (keys.ArrowLeft && player.x > 0) { player.x -= player.speed; positionChanged = true; }
+            if (keys.ArrowRight && player.x < canvas.width - player.width) { player.x += player.speed; positionChanged = true; }
+
+            const hasPassive = CASH_SKINS.includes(player.emoji);
+
+            if (!hasPassive) { 
+                let collidedX = false;
+                let collidedY = false;
+                for (const obs of obstacles) {
+                    if (isColliding({ ...player, y: originalY }, obs)) { collidedX = true; }
+                    if (isColliding({ ...player, x: originalX }, obs)) { collidedY = true; }
+                }
+                if (collidedX) { player.x = originalX; }
+                if (collidedY) { player.y = originalY; }
+                if (player.x === originalX && player.y === originalY) { positionChanged = false; } else { positionChanged = true; }
+            }
+
+            if (positionChanged && playerDocRef) {
+                player.steps++; 
+                userInfoSteps.innerText = `Passos: ${player.steps}`; 
+
+                // NOVO: Adiciona partícula de rastro
+                trails.push({
+                    x: player.x + player.width / 2, // Centro do jogador
+                    y: player.y + player.height / 2, // Centro do jogador
+                    life: 30, // Duração (frames)
+                    color: `rgba(${Math.random() * 255}, ${Math.random() * 255}, ${Math.random() * 255}, 0.7)` // Cor aleatória
+                });
+                // Limita o número de partículas
+                if (trails.length > MAX_TRAIL_PARTICLES) {
+                    trails.shift(); // Remove a mais antiga
+                }
+                
+                setDoc(playerDocRef, { x: player.x, y: player.y, steps: player.steps }, { merge: true });
+            }
+
+            if (isColliding(player, goal)) {
+                player.level++;
+                const earnedGold = player.level * 5; 
+                player.gold += earnedGold;
+                
+                let dropMessage = null; // Mensagem de drop
+
+                // NOVO: Lógica de Drop de Item (Nível 30, 60, etc.)
+                if (player.level >= 30 && player.level % 30 === 0 && player.level < 10000) {
+                    // Calcula qual item dropar (Nível 30 = index 0, Nível 60 = index 1, etc.)
+                    const dropIndex = (player.level / 30) - 1;
+                    
+                    if (dropIndex < GOLD_SHOP_ITEMS_SORTED.length) {
+                        const droppedItem = GOLD_SHOP_ITEMS_SORTED[dropIndex];
+                        
+                        // Verifica se o jogador JÁ TEM o item
+                        if (!player.inventory.includes(droppedItem.emoji)) {
+                            player.inventory.push(droppedItem.emoji);
+                            dropMessage = `Nível ${player.level}! Você ganhou: ${droppedItem.emoji}`;
+                        } else {
+                            // O jogador já tinha este item (ex: comprou)
+                            // Vamos dar um prêmio de consolação em Ouro
+                            const consolationGold = droppedItem.priceOuro || 50; // 50 como fallback
+                            player.gold += consolationGold;
+                            dropMessage = `Nível ${player.level}! Você já tinha ${droppedItem.emoji}, então ganhou 🪙 ${consolationGold} Ouro bônus!`;
+                        }
+                    }
+                }
+
+                // NOVO: Lógica do Item Supremo Nível 10000
+                if (player.level === 10000) {
+                    if (!player.inventory.includes(SUPREME_ITEM_EMOJI)) {
+                        player.inventory.push(SUPREME_ITEM_EMOJI);
+                        // Sobrepõe a mensagem de drop normal
+                        dropMessage = `NÍVEL 10.000 ALCANÇADO! Você ganhou o Item Supremo: 🌌`; 
+                    }
+                }
+                
+                userInfoLevel.innerText = `Nível: ${player.level}`;
+                userInfoGold.innerText = `🪙 Ouro: ${player.gold}`;
+                
+                generateLevel(player.level); 
+                
+                setDoc(playerDocRef, { 
+                    level: player.level, 
+                    gold: player.gold,
+                    inventory: player.inventory, // Salva o inventário (caso tenha ganhado item)
+                    x: player.x, 
+                    y: player.y 
+                }, { merge: true });
+
+                // Mostra o modal de drop DEPOIS de salvar
+                if (dropMessage) {
+                    dropItemDetails.innerText = dropMessage;
+                    dropModal.style.display = 'flex';
+                }
+            }
+        }
+
+        function generateLevel(levelNum) {
+            obstacles = [];
+            const numObstacles = levelNum * 3;
+            const obstacleEmojis = ['⚽', '🏀', '🏐'];
+            const obsSize = 50; 
+            const moveSpeed = 2;
+
+            const colorIndex = (levelNum - 1) % LEVEL_GRADIENTS.length;
+            currentGradientColors = LEVEL_GRADIENTS[colorIndex];
+            
+            for (let i = 0; i < numObstacles; i++) {
+                const emoji = obstacleEmojis[Math.floor(Math.random() * obstacleEmojis.length)];
+                
+                let dx = 0;
+                let dy = 0;
+                if (levelNum >= 10) {
+                    dx = (Math.random() - 0.5) * moveSpeed;
+                    dy = (Math.random() - 0.5) * moveSpeed;
+                }
+
+                obstacles.push({
+                    x: Math.random() * (canvas.width - 100) + 50,
+                    y: Math.random() * (canvas.height - 100) + 50,
+                    width: obsSize,
+                    height: obsSize,
+                    emoji: emoji,
+                    dx: dx,
+                    dy: dy
+                });
+            }
+            
+            goal.x = Math.random() * (canvas.width - goal.width);
+            goal.y = Math.random() * (canvas.height - goal.height);
+            player.x = 20;
+            player.y = 20;
+            
+            for (const obs of obstacles) { 
+                if (isColliding(player, obs)) { 
+                    player.y = obs.y + obs.height + 5; 
+                } 
+            }
+            for (const obs of obstacles) { 
+                if (isColliding(goal, obs)) { 
+                    goal.y = obs.y - goal.height - 5; 
+                    if (goal.y < 0) goal.y = canvas.height - goal.height; 
+                } 
+            }
+        }
+
+        function gameLoop() {
+            const animationFactor = (Math.sin(Date.now() / 2000) + 1) / 2;
+            const x1 = 0;
+            const y1 = canvas.height * animationFactor;
+            const x2 = canvas.width;
+            const y2 = canvas.height * (1 - animationFactor);
+            
+            const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
+            gradient.addColorStop(0, currentGradientColors[0]);
+            gradient.addColorStop(1, currentGradientColors[1]);
+
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            updateObstacles();
+            
+            // NOVO: Desenha o rastro
+            drawTrails(); 
+
+            drawObstacles(); 
+            drawGoal();
+            updatePlayerPosition(); 
+            drawOtherPlayers();
+            drawPlayer(player);
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+
+        // --- Função de Inicialização (MODIFICADA) ---
+        async function initializeGame(playerData) {
+            player.nickname = playerData.nickname;
+            player.emoji = playerData.emoji || '🧑';
+            player.level = playerData.level || 1;
+            player.steps = playerData.steps || 0;
+            player.gold = playerData.gold || 0;
+            player.cash = playerData.cash || 0;
+            player.inventory = playerData.inventory || [player.emoji];
+            player.x = playerData.x || 20; // Carrega a posição X salva
+            player.y = playerData.y || 20; // Carrega a posição Y salva
+            player.guildName = playerData.guildName || null; // NOVO: Carrega a guilda
+
+            userInfoName.innerText = `Jogador: ${player.nickname}`;
+            userInfoLevel.innerText = `Nível: ${player.level}`;
+            userInfoSteps.innerText = `Passos: ${player.steps}`;
+            userInfoGold.innerText = `🪙 Ouro: ${player.gold}`;
+            userInfoCash.innerText = `💵 Cash: ${player.cash}`;
+            
+            if (player.nickname === ADMIN_NICKNAME) {
+                adminButton.classList.remove('hidden');
+            }
+            guildButton.classList.remove('hidden'); // NOVO: Mostra o botão de Guilda
+            
+            loginModal.style.display = 'none';
+            gameContent.style.display = 'block';
+            // REMOVIDO: chatInput.disabled = false;
+            
+            try {
+                playersCollectionRef = collection(db, playersCollectionPath);
+                playerDocRef = doc(playersCollectionRef, player.nickname); // USA O NICKNAME COMO ID
+                // messagesCollectionRef = collection(db, messagesCollectionPath); // Chat removido
+
+                await setDoc(playerDocRef, {
+                    nickname: player.nickname,
+                    emoji: player.emoji,
+                    level: player.level,
+                    steps: player.steps,
+                    gold: player.gold,
+                    cash: player.cash,
+                    inventory: player.inventory,
+                    x: player.x,
+                    y: player.y,
+                    lastSeen: serverTimestamp(),
+                }, { merge: true });
+
+                if (unsubscribePlayers) unsubscribePlayers();
+                unsubscribePlayers = onSnapshot(playersCollectionRef, (snapshot) => {
+                    const currentPlayers = {};
+                    const allPlayersData = [];
+                    allPlayersCache = {}; 
+                    
+                    snapshot.forEach((doc) => {
+                        const id = doc.id;
+                        const data = doc.data();
+                        
+                        allPlayersCache[id] = data;
+                        allPlayersData.push(data);
+                        currentPlayers[id] = true;
+                        
+                        if (id !== player.nickname) { // Compara com o nickname
+                            otherPlayers[id] = data;
+                        } else {
+                            player.gold = data.gold || 0;
+                            player.cash = data.cash || 0;
+                            player.inventory = data.inventory || [data.emoji];
+                            player.emoji = data.emoji || '🧑';
+                            player.level = data.level || 1;
+                            player.steps = data.steps || 0;
+                            player.x = data.x || 20;
+                            player.y = data.y || 20;
+                            player.guildName = data.guildName || null; // NOVO
+
+                            // NOVO: Kick se for banido
+                            if (data.isBanned === true) {
+                                alert("Você foi banido do jogo.");
+                                logoutButton.click(); // Força o logout
+                                return;
+                            }
+
+                            userInfoGold.innerText = `🪙 Ouro: ${player.gold}`;
+                            userInfoCash.innerText = `💵 Cash: ${player.cash}`;
+                            userInfoLevel.innerText = `Nível: ${player.level}`;
+                            userInfoSteps.innerText = `Passos: ${player.steps}`;
+                        }
+                    });
+                    for (const id in otherPlayers) { if (!currentPlayers[id]) { delete otherPlayers[id]; } }
+                    updateRanking(allPlayersData);
+                });
+                
+                // REMOVIDO: Bloco de 'unsubscribeMessages'
+
+                // REMOVIDO: O listener 'beforeunload' que apagava o Doc
+                // foi removido para garantir a persistência.
+                
+                generateLevel(player.level); 
+
+                if (gameLoopId) cancelAnimationFrame(gameLoopId);
+                gameLoop();
+                console.log("Jogo inicializado para", player.nickname);
+
+            } catch (error) {
+                console.error("Erro ao inicializar o jogo:", error);
+                userInfoName.innerText = "Erro ao carregar o jogo.";
+            }
+        }
+        
+        // --- NOVAS FUNÇÕES DE LÓGICA DE LOGIN ---
+        
+        async function signInWithFirebase() {
+             try {
+                if (typeof __initial_auth_token !== 'undefined') {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser.uid;
+            } catch (error) {
+                console.error("Erro na autenticação Firebase:", error);
+                loginError.innerText = "Erro ao ligar ao servidor.";
+                throw error;
+            }
+        }
+
+        async function checkAndStartGame(nickname, initialEmoji) {
+            try {
+                // MODIFICADO: Usa o 'nickname' como o ID do documento
+                const logicalPlayerId = nickname;
+                playerDocRef = doc(db, playersCollectionPath, logicalPlayerId);
+                
+                // O userId do firebase ainda é usado para a SESSÃO
+                // mas o progresso é guardado contra o 'logicalPlayerId' (nickname)
+                
+                const docSnap = await getDoc(playerDocRef);
+
+                if (docSnap.exists()) {
+                    const playerData = docSnap.data();
+
+                    // NOVO: Verificação de Banimento no Login
+                    if (playerData.isBanned === true) {
+                        loginError.innerText = 'Esta conta está banida.';
+                        loginModal.style.display = 'flex'; // Mostra o login de novo
+                        return; // Pára de carregar o jogo
+                    }
+
+                    playerData.nickname = nickname; // Garante que o nickname está correto
+                    
+                    if (nickname === ADMIN_NICKNAME && !playerData.inventory.includes('👑')) {
+                        playerData.inventory.push('👑');
+                    }
+                    
+                    // NOVO: Verifica/Cria a Guilda "STAFF" para o Admin
+                    if (nickname === ADMIN_NICKNAME && !playerData.guildName) {
+                        const staffGuildRef = doc(db, guildsCollectionPath, "STAFF");
+                        const staffDoc = await getDoc(staffGuildRef);
+                        // Cria a guilda STAFF se ela não existir
+                        if (!staffDoc.exists()) {
+                             await setDoc(staffGuildRef, { guildName: "STAFF", ownerId: ADMIN_NICKNAME, members: [ADMIN_NICKNAME] }, { merge: true });
+                        }
+                        // Adiciona o admin à guilda (no doc do jogador)
+                        playerData.guildName = "STAFF";
+                        await setDoc(playerDocRef, { guildName: "STAFF" }, { merge: true });
+                    }
+                    
+                    // NOVO: Verifica se a guilda do jogador ainda existe
+                    if (playerData.guildName) {
+                        const guildDoc = await getDoc(doc(db, guildsCollectionPath, playerData.guildName));
+                        if (!guildDoc.exists()) {
+                            playerData.guildName = null;
+                            await setDoc(playerDocRef, { guildName: null }, { merge: true });
+                        }
+                    }
+
+                    initializeGame(playerData);
+                } else {
+                    const newPlayerData = {
+                        nickname: nickname,
+                        emoji: initialEmoji,
+                        level: 1,
+                        steps: 0,
+                        gold: 0,
+                        cash: 0,
+                        inventory: [initialEmoji]
+                    };
+                    if (nickname === ADMIN_NICKNAME && !newPlayerData.inventory.includes('👑')) {
+                         newPlayerData.inventory.push('👑');
+                    }
+                    
+                    // NOVO: Cria a Guilda "STAFF" para o Admin na primeira vez
+                    if (nickname === ADMIN_NICKNAME) {
+                        const staffGuildRef = doc(db, guildsCollectionPath, "STAFF");
+                        const staffDoc = await getDoc(staffGuildRef);
+                        if (!staffDoc.exists()) {
+                            await setDoc(staffGuildRef, { guildName: "STAFF", ownerId: ADMIN_NICKNAME, members: [ADMIN_NICKNAME] }, { merge: true });
+                        }
+                        newPlayerData.guildName = "STAFF"; // Define a guilda no doc do jogador
+                    }
+
+                    await setDoc(playerDocRef, newPlayerData);
+                    initializeGame(newPlayerData);
+                }
+            } catch (error) {
+                 console.error("Erro ao verificar dados do jogador:", error);
+                 loginError.innerText = "Erro ao carregar dados do jogador.";
+            }
+        }
+
+        // --- Ponto de Entrada da Aplicação ---
+        async function main() {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // PASSO 1: Ligar ao Firebase (necessário para QUALQUER operação)
+                // Usamos o 'userId' do Firebase apenas para a sessão
+                if (typeof __initial_auth_token !== 'undefined') {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser.uid;
+                
+                // PASSO 2: Mostrar o formulário de login
+                loginForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    const login = loginInput.value.trim();
+                    const password = passwordInput.value;
+                    
+                    let userNickname = null;
+                    let initialEmoji = '🧑';
+
+                    if (login === 'Admin' && password === 'Admin@') {
+                        userNickname = ADMIN_NICKNAME;
+                        initialEmoji = '👑';
+                    } else if (login === 'teste' && password === 'teste') {
+                        userNickname = 'teste';
+                        initialEmoji = '🙂';
+                    }
+
+                    if (userNickname) {
+                        loginError.innerText = '';
+                        loginModal.style.display = 'none';
+                        
+                        // PASSO 3: Verificar/Criar dados do jogador e iniciar o jogo
+                        // Usamos o 'userNickname' como ID lógico
+                        await checkAndStartGame(userNickname, initialEmoji);
+
+                    } else {
+                        loginError.innerText = 'Login ou senha incorretos.';
+                    }
+                });
+
+            } catch (error) {
+                console.error("Erro na inicialização principal:", error);
+                document.body.innerHTML = "Erro fatal ao ligar ao Firebase. Verifique a consola.";
+            }
+        }
+        
+        main();
+    </script>
+
+</body>
+</html>
